@@ -68,15 +68,15 @@ uniform float nscale <
 	ui_max = 5.0;
 	ui_step = 0.05;
 	ui_label = "NTSC Resolution Scaling";
-> = 1.25;
+> = 1.0;
 
 uniform float ntsc_dith <
 	ui_type = "drag";
 	ui_min = 0.0;
-	ui_max = 3.0;
+	ui_max = 4.0;
 	ui_step = 1.0;
-	ui_label = "NTSC De-dithering: 0: OFF | 1: CB+BAR | 2: CB | 3: CB-Mixed";
-> = 1.0;
+	ui_label = "NTSC De-Dith: 0:OFF | 1-2:CB+Bar | 3:CB+Bar(Fonts) | 4:CB-Mixed";
+> = 0.0;
 
 uniform float ntsc_sat <
 	ui_type = "drag";
@@ -169,7 +169,7 @@ uniform float ntsc_shrp <
 uniform float ntsc_fonts <
 	ui_type = "drag";
 	ui_min = 0.25;
-	ui_max = 0.75;
+	ui_max = 0.85;
 	ui_step = 0.05;
 	ui_label = "NTSC Preserve Fonts (0.25 = OFF)";
 > = 0.25;
@@ -433,35 +433,50 @@ float4 Signal_1_PS(float4 position:SV_Position,float2 texcoord:TEXCOORD):SV_Targ
 	float3 yiqz=yiq1;
 
 	float res = nscale;
-
-	if (ntsc_dith > 0.5 && OrgSize.y < 300.0 && (phase == 2.0 || ntsc_phase > 3.5))
-	{
+	float dd = 1.0;
+	float linres = 0.0;
 	float2 TexD = (floor(vtexcoord * OrgSize.xy) + 0.5)*OrgSize.zw;
-	float2 xx = float2(OrgSize.z, 0.0);
 
+	if (((ntsc_dith > 0.5 && nscale > 1.025) || (ntsc_fonts > 0.255)) && OrgSize.y < 300.0 && (phase == 2.0 || ntsc_phase > 3.5))
+	{
+	float2 xx = float2(OrgSize.z, 0.0);
 	float2 yy = float2(0.0, OrgSize.w);
-	float3 ca = float3(get_luma(texCD(PAAL_S01, TexD - xx - xx - yy).rgb), get_luma(texCD(PAAL_S01, TexD - xx - xx).rgb), get_luma(texCD(PAAL_S01, TexD - xx - xx + yy).rgb));
-	float3 c0 = float3(get_luma(texCD(PAAL_S01, TexD - xx - yy).rgb), get_luma(texCD(PAAL_S01, TexD - xx).rgb), get_luma(texCD(PAAL_S01, TexD - xx + yy).rgb));
-	float3 c1 = float3(get_luma(texCD(PAAL_S01, TexD - yy).rgb), get_luma(texCD(PAAL_S01, TexD).rgb), get_luma(texCD(PAAL_S01, TexD + yy).rgb));
-	float3 c2 = float3(get_luma(texCD(PAAL_S01, TexD + xx - yy).rgb), get_luma(texCD(PAAL_S01, TexD + xx).rgb), get_luma(texCD(PAAL_S01, TexD + xx + yy).rgb));
-	float3 cb = float3(get_luma(texCD(PAAL_S01, TexD + xx + xx - yy).rgb), get_luma(texCD(PAAL_S01, TexD + xx + xx).rgb), get_luma(texCD(PAAL_S01, TexD + xx + xx + yy).rgb));
+	float3 ca = float3(get_luma(texCD(PAAL_S01,TexD - xx - xx - yy).rgb), get_luma(texCD(PAAL_S01,TexD - xx - xx).rgb), get_luma(texCD(PAAL_S01,TexD - xx - xx + yy).rgb));
+	float3 c0 = float3(get_luma(texCD(PAAL_S01,TexD - xx - yy).rgb), get_luma(texCD(PAAL_S01,TexD - xx).rgb), get_luma(texCD(PAAL_S01,TexD - xx + yy).rgb));
+	float3 c1 = float3(get_luma(texCD(PAAL_S01,TexD - yy).rgb), get_luma(texCD(PAAL_S01,TexD).rgb), get_luma(texCD(PAAL_S01,TexD + yy).rgb));
+	float3 c2 = float3(get_luma(texCD(PAAL_S01,TexD + xx - yy).rgb), get_luma(texCD(PAAL_S01,TexD + xx).rgb), get_luma(texCD(PAAL_S01,TexD + xx + yy).rgb));
+	float3 cb = float3(get_luma(texCD(PAAL_S01,TexD + xx + xx - yy).rgb), get_luma(texCD(PAAL_S01,TexD + xx + xx).rgb), get_luma(texCD(PAAL_S01,TexD + xx + xx + yy).rgb));
 	float3 line0  = step(min(abs(c1-c0),abs(c2-c1)), 0.01.xxx);
+	line0  = max(step(abs(c1-c0)+abs(c2-c1), abs(c0-c2)),line0);
 	float3 line1  = max(step(min(abs(ca-c0),abs(c2-cb)), 0.01.xxx), line0);
 	float3 line2  = max(step(min(abs(ca-c2),abs(c0-cb)), 0.01.xxx), line1);
 	float3 line3  = max(step(max(abs(ca-c0),abs(c2-cb)), 0.15.xxx), line2);
 	float3 line4  = max(smstep(0.075.xxx, 0.35*max(c1,1.0-c1), max(min(abs(c1-cb),abs(c0-c2)),min(abs(c1-ca),abs(c0-c2)))), line3);
 	float3 line5  = step(min(max(abs(c0-c2),abs(c1-ca)),max(abs(c0-c2),abs(c1-cb))), 0.025.xxx);
-	float dth = (ntsc_dith < 2.5) ? 1.0 : swoothstep(0.175, 0.25, max(abs(c1.y-c0.y),abs(c1.y-c2.y)));
-	line4 = (ntsc_dith < 1.5) ? line3 : lerp(line3, line4, dth);
-	line2 = lerp(line4, line0, line5);
-	float lmode = (ntsc_dith < 1.5) ? 0.0 : 1.0;
-	float line6 = 0.0;
-	if (ntsc_dith > 1.5) line6 = dth*min(step(min(abs(c1.y-c1.x),abs(c1.y-c1.z)),0.03), max(step(max(abs(c0.y-c0.x),abs(c0.y-c0.z)),0.03), step(max(abs(c2.y-c2.x),abs(c2.y-c2.z)),0.03)));
-	line2.y = (min(max(abs(c1.y-c1.x),abs(c0.y-c0.x)), max(abs(c1.y-c1.x),abs(c2.y-c2.x))) < lmode*0.025) ? max(line2.y, dth) : line2.y;
-	line2.y = (min(max(abs(c1.y-c1.z),abs(c0.y-c0.z)), max(abs(c1.y-c1.z),abs(c2.y-c2.z))) < lmode*0.025) ? max(line2.y, dth) : line2.y;
-	float lin2 = (ntsc_dith < 1.5) ? min(line2.y, max(line2.x,line2.z)) : max(line2.y, line6);
+	float dth   = step(max(abs(c1.y-c0.y),abs(c1.y-c2.y)), 0.25);
+	float3 linebar = lerp(line3, line0, line5); if (ntsc_dith == 2.0 || ntsc_dith == 3.0) linebar = line0;
+	float3 linecb = lerp(lerp(line3, line4, dth), line0, line5);
+	
+	float line6 = dth*min(step(min(abs(c1.y-c1.x),abs(c1.y-c1.z)),0.03), max(step(max(abs(c0.y-c0.x),abs(c0.y-c0.z)),0.03), step(max(abs(c2.y-c2.x),abs(c2.y-c2.z)),0.03)));
+	linecb.y = (min(max(abs(c1.y-c1.x),abs(c0.y-c0.x)), max(abs(c1.y-c1.x),abs(c2.y-c2.x))) < 0.025) ? max(linecb.y, dth) : linecb.y;
+	linecb.y = (min(max(abs(c1.y-c1.z),abs(c0.y-c0.z)), max(abs(c1.y-c1.z),abs(c2.y-c2.z))) < 0.025) ? max(linecb.y, dth) : linecb.y;
+	
+	linebar.y = min(linebar.y, max(linebar.x,linebar.z));
+	linecb.y  = max(linecb.y, line6);
+	
+	linres = (ntsc_dith < 3.5) ? linebar.y : linecb.y;
+	
 	float nd = max(res-1.0, 0.0);
-	res /= 1.0 + (1.0-lin2) * nd;
+	dd = 1.0 + (1.0-linres) * nd;
+	res /= dd;
+	
+	float3 lineb = 0.0.xxx;
+	lineb.x = float(abs(c0.x-c2.x) < 0.035 && (abs(c1.x-ca.x) < 0.035 || abs(c1.x-cb.x) < 0.035) && max(abs(ca.x-c0.x),abs(cb.x-c2.x)) > 0.035);
+	lineb.y = float(abs(c0.y-c2.y) < 0.035 && (abs(c1.y-ca.y) < 0.035 || abs(c1.y-cb.y) < 0.035) && min(abs(c0.y-c0.x),abs(c0.y-c0.z)) < 0.035);
+	lineb.z = float(abs(c0.z-c2.z) < 0.035 && (abs(c1.z-ca.z) < 0.035 || abs(c1.z-cb.z) < 0.035) && max(abs(ca.z-c0.z),abs(cb.z-c2.z)) > 0.035);
+	lineb.y = min(lineb.y, max(lineb.x,lineb.z)) * (1.0-linebar.y);
+	
+	linres = 0.25*linebar.y + 0.5*linecb.y + 2.0*lineb.y;
 	}
 
 	if(MERGE>0.5)
@@ -501,7 +516,7 @@ float4 Signal_1_PS(float4 position:SV_Position,float2 texcoord:TEXCOORD):SV_Targ
 	}
 	if(ntsc_phase==4.0){yiq1.x=lum;yiq2.x=lum;}
 	if(MERGE>0.5){if(ntsc_rainbow<0.5||phase>2.5)yiq1=0.5*(yiq1+yiq2); else yiq1.x=0.5*(yiq1.x+yiq2.x);}
-	return float4(yiq1,lum);
+	return float4(yiq1,linres);
 	}
 }
 
@@ -540,35 +555,73 @@ float4 Signal_2_PS(float4 position:SV_Position,float2 texcoord:TEXCOORD):SV_Targ
     0.035868225, 0.084016453, 0.135563500, 0.175261268, 0.220176552};
 
 	float res = nscale;
-   
-	if (ntsc_dith > 0.5 && OrgSize.y < 300.0 && (phase == 2.0 || ntsc_phase > 3.5))
-	{
 	float2 TexD = (floor(tex_c * OrgSize.xy) + 0.5)*OrgSize.zw;
-	float2 xx = float2(OrgSize.z, 0.0);
+	float dd = 1.0;
 
+	if (ntsc_dith > 0.5 && nscale > 1.025 && OrgSize.y < 300.0 && (phase == 2.0 || ntsc_phase > 3.5))
+	{
+	float2 xx = float2(OrgSize.z, 0.0);
 	float2 yy = float2(0.0, OrgSize.w);
-	float3 ca = float3(texCD(PAAL_S02, TexD - xx - xx - yy).a, texCD(PAAL_S02, TexD - xx - xx).a, texCD(PAAL_S02, TexD - xx - xx + yy).a);
-	float3 c0 = float3(texCD(PAAL_S02, TexD - xx - yy).a, texCD(PAAL_S02, TexD - xx).a, texCD(PAAL_S02, TexD - xx + yy).a);
-	float3 c1 = float3(texCD(PAAL_S02, TexD - yy).a, texCD(PAAL_S02, TexD).a, texCD(PAAL_S02, TexD + yy).a);
-	float3 c2 = float3(texCD(PAAL_S02, TexD + xx - yy).a, texCD(PAAL_S02, TexD + xx).a, texCD(PAAL_S02, TexD + xx + yy).a);
-	float3 cb = float3(texCD(PAAL_S02, TexD + xx + xx - yy).a, texCD(PAAL_S02, TexD + xx + xx).a, texCD(PAAL_S02, TexD + xx + xx + yy).a);
-	float3 line0  = step(min(abs(c1-c0),abs(c2-c1)), 0.01.xxx);
-	float3 line1  = max(step(min(abs(ca-c0),abs(c2-cb)), 0.01.xxx), line0);
-	float3 line2  = max(step(min(abs(ca-c2),abs(c0-cb)), 0.01.xxx), line1);
+	float3 cx = float3(get_luma(texCD(PAAL_S01,TexD - 3.0*xx - yy).rgb), get_luma(texCD(PAAL_S01,TexD - 3.0*xx).rgb), get_luma(texCD(PAAL_S01,TexD - 3.0*xx + yy).rgb));
+	float3 ca = float3(get_luma(texCD(PAAL_S01,TexD - xx - xx - yy).rgb), get_luma(texCD(PAAL_S01,TexD - xx - xx).rgb), get_luma(texCD(PAAL_S01,TexD - xx - xx + yy).rgb));
+	float3 c0 = float3(get_luma(texCD(PAAL_S01,TexD - xx - yy).rgb), get_luma(texCD(PAAL_S01,TexD - xx).rgb), get_luma(texCD(PAAL_S01,TexD - xx + yy).rgb));
+	float3 c1 = float3(get_luma(texCD(PAAL_S01,TexD - yy).rgb), get_luma(texCD(PAAL_S01,TexD).rgb), get_luma(texCD(PAAL_S01,TexD + yy).rgb));
+	float3 c2 = float3(get_luma(texCD(PAAL_S01,TexD + xx - yy).rgb), get_luma(texCD(PAAL_S01,TexD + xx).rgb), get_luma(texCD(PAAL_S01,TexD + xx + yy).rgb));
+	float3 cb = float3(get_luma(texCD(PAAL_S01,TexD + xx + xx - yy).rgb), get_luma(texCD(PAAL_S01,TexD + xx + xx).rgb), get_luma(texCD(PAAL_S01,TexD + xx + xx + yy).rgb));
+	float3 cy = float3(get_luma(texCD(PAAL_S01,TexD + 3.0*xx - yy).rgb), get_luma(texCD(PAAL_S01,TexD + 3.0*xx).rgb), get_luma(texCD(PAAL_S01,TexD + 3.0*xx + yy).rgb));
+	float3 line0  = step(min(abs(c1-c0),abs(c2-c1)), 0.25*abs(c0-c2));
+	line0  = max(step(abs(c1-c0)+abs(c2-c1),  0.25*abs(c0-c2)),line0);
+	line0  = max(step(abs(cx-ca)+abs(c2-cb),  0.025.xxx), line0);
+	line0  = max(step(abs(cy-cb)+abs(c0-ca), 0.025.xxx), line0);
+	float3 line1  = max(step(min(abs(ca-c0),abs(c2-cb)), 0.025.xxx), line0);
+	float3 line2  = max(step(min(abs(ca-c2),abs(c0-cb)), 0.025.xxx), line1);
 	float3 line3  = max(step(max(abs(ca-c0),abs(c2-cb)), 0.15.xxx), line2);
 	float3 line4  = max(smstep(0.075.xxx, 0.35*max(c1,1.0-c1), max(min(abs(c1-cb),abs(c0-c2)),min(abs(c1-ca),abs(c0-c2)))), line3);
 	float3 line5  = step(min(max(abs(c0-c2),abs(c1-ca)),max(abs(c0-c2),abs(c1-cb))), 0.025.xxx);
-	float dth = (ntsc_dith < 2.5) ? 1.0 : swoothstep(0.175, 0.25, max(abs(c1.y-c0.y),abs(c1.y-c2.y)));
-	line4 = (ntsc_dith < 1.5) ? line3 : lerp(line3, line4, dth);
-	line2 = lerp(line4, line0, line5);
-	float lmode = (ntsc_dith < 1.5) ? 0.0 : 1.0;
-	float line6 = 0.0;
-	if (ntsc_dith > 1.5) line6 = dth*min(step(min(abs(c1.y-c1.x),abs(c1.y-c1.z)),0.03), max(step(max(abs(c0.y-c0.x),abs(c0.y-c0.z)),0.03), step(max(abs(c2.y-c2.x),abs(c2.y-c2.z)),0.03)));
-	line2.y = (min(max(abs(c1.y-c1.x),abs(c0.y-c0.x)), max(abs(c1.y-c1.x),abs(c2.y-c2.x))) < lmode*0.025) ? max(line2.y, dth) : line2.y;
-	line2.y = (min(max(abs(c1.y-c1.z),abs(c0.y-c0.z)), max(abs(c1.y-c1.z),abs(c2.y-c2.z))) < lmode*0.025) ? max(line2.y, dth) : line2.y;
-	float lin2 = (ntsc_dith < 1.5) ? min(line2.y, max(line2.x,line2.z)) : max(line2.y, line6);
+	float dth   = swoothstep(0.24, 0.25, max(abs(c1.y-c0.y),abs(c1.y-c2.y)));
+	float3 linebar = lerp(line3, line0, line5);
+	float3 linecb = lerp(lerp(line3, line4, dth), line0, line5);
+	float line6 = dth*min(step(min(abs(c1.y-c1.x),abs(c1.y-c1.z)),0.5*max(abs(c1.y-c0.y),abs(c1.y-c2.y))), max(step(max(abs(c0.y-c0.x),abs(c0.y-c0.z)),0.5*max(abs(c0.y-ca.y),abs(c0.y-c1.y))), step(max(abs(c2.y-c2.x),abs(c2.y-c2.z)),0.5*max(abs(c2.y-c1.y),abs(c2.y-cb.y)))));
+	linecb.y = (min(max(abs(c1.y-c1.x),abs(c0.y-c0.x)), max(abs(c1.y-c1.x),abs(c2.y-c2.x))) < 0.025) ? max(linecb.y, dth) : linecb.y;
+	linecb.y = (min(max(abs(c1.y-c1.z),abs(c0.y-c0.z)), max(abs(c1.y-c1.z),abs(c2.y-c2.z))) < 0.025) ? max(linecb.y, dth) : linecb.y;
+	linebar.y = min(linebar.y, max(linebar.x,linebar.z));
+	linecb.y  = max(linecb.y, line6);
+	
+	float linres = (ntsc_dith < 3.5) ? linebar.y : linecb.y;
+
+	if (ntsc_dith == 2.0 || ntsc_dith == 3.0)
+	{
+	float mn = 1.0; float mx = 0.0; float cbi = 0.0; float bri = 0.0; float b1 = 0.0; float b2 = 0.0; float sbi = 0.0;
+	float tmp = 0.0; float cmpv = 0.0;
+	for (float i = -1.0; i <= 1.0; i++)
+	for (float j = -1.0; j <= 1.0; j++)
+	{
+		if (frac(texCD(PAAL_S02,TexD + i*xx + j*yy).a) < 0.25) { tmp = get_luma(texCD(PAAL_S01,TexD + i*xx + j*yy).rgb); mn = min(mn, tmp); mx = max(mx, tmp); }
+	}
+	float ii[4] = {2.0,2.0,1.0,1.0};
+	for (float j = -3.0; j <= 3.0; j++)
+	for (float i = -ii[int(abs(j))]; i <= ii[int(abs(j))]; i++)
+	{
+		tmp = get_luma(texCD(PAAL_S01,TexD + i*xx + j*yy).rgb);
+		cmpv = texCD(PAAL_S02,TexD + i*xx + j*yy).a; float fmp = frac(cmpv);
+		bool lsame = (abs(tmp-mn) < 0.025 || abs(tmp-mx) < 0.025);
+		if (fmp > 0.65 && lsame) cbi++;
+		if (cmpv < 0.25 && !lsame) bri++;
+		if (cmpv > 1.50 && lsame) sbi++;
+	}
+	for (float i = 0.0; i < 15.0; i = i + 2.0) {
+		float sum1 = frac(2.0*texCD(PAAL_S02,TexD - i*yy).a) + frac(2.0*texCD(PAAL_S02,TexD - i*yy - xx).a) + frac(2.0*texCD(PAAL_S02,TexD - i*yy + xx).a); sum1 = max(1.5-sum1,0.0); if (sum1 > 0.75) b1 = b1 + 2.0; else break; }
+	for (float i = 1.0; i < 15.0; i = i + 2.0) {
+		float sum2 = frac(2.0*texCD(PAAL_S02,TexD + i*yy).a) + frac(2.0*texCD(PAAL_S02,TexD + i*yy - xx).a) + frac(2.0*texCD(PAAL_S02,TexD + i*yy + xx).a); sum2 = max(1.5-sum2,0.0); if (sum2 > 0.75) b2 = b2 + 2.0; else break; }
+	
+	if (((cbi > bri) && (b1+b2) < 14.0) || (b1+b2) < 3.0) linres = linecb.y;
+	
+	if ((ntsc_dith == 2.0) && linres == linecb.y) if (sbi > 0.5*cbi || sbi < bri) linres = linebar.y;
+	}
+
 	float nd = max(res-1.0, 0.0);
-	res /= 1.0 + (1.0-lin2) * nd;
+	dd = 1.0 + (1.0-linres) * nd;
+	res /= dd;
 	}
 
 	float ntsc_sizex = (ntsc_samp > 1.5) ? OrgSize.x : ((OrgSize.x < 400.0) ? OrgSize.x : (phase == 2.0) ? 320.0 : 256.0);
@@ -632,14 +685,15 @@ float4 Signal_2_PS(float4 position:SV_Position,float2 texcoord:TEXCOORD):SV_Targ
 	if(ntsc_ring>0.05)
 	{
 	float2 dx=float2(OrgSize.z/min(res,1.0)/speedup,0.0);
-	float a=texCD(PAAL_S02,tex_c-2.0*dx).a;
-	float b=texCD(PAAL_S02,tex_c-    dx).a;
-	float c=texCD(PAAL_S02,tex_c+2.0*dx).a;
-	float d=texCD(PAAL_S02,tex_c+    dx).a;
-	float e=texCD(PAAL_S02,tex_c       ).a;
-	signal.x=lerp(signal.x,clamp(signal.x,min(min(min(a,b),min(c,d)),e),max(max(max(a,b),max(c,d)),e)),ntsc_ring);
+	float a=get_luma(texCD(PAAL_S01,tex_c*float2(speedup,1.0)-2.0*dx).rgb);
+	float b=get_luma(texCD(PAAL_S01,tex_c*float2(speedup,1.0)-    dx).rgb);
+	float c=get_luma(texCD(PAAL_S01,tex_c*float2(speedup,1.0)+2.0*dx).rgb);
+	float d=get_luma(texCD(PAAL_S01,tex_c*float2(speedup,1.0)+    dx).rgb);
+	float e=get_luma(texCD(PAAL_S01,tex_c*float2(speedup,1.0)       ).rgb);
+	signal.x=lerp(signal.x,clamp(signal.x,pow(min(min(min(a,b),min(c,d)),e),ntsc_gamma),pow(max(max(max(a,b),max(c,d)),e),ntsc_gamma)),ntsc_ring);
 	}
-	float x=get_luma(texCD(PAAL_S01, tex_c*float2(speedup, 1.0)).rgb);
+	float x=get_luma(texCD(PAAL_S01, TexD*float2(speedup, 1.0)).rgb);
+	x=pow(x,ntsc_gamma);
 	return float4(signal,x);
 }
 
@@ -677,70 +731,58 @@ float4 Signal_3_PS(float4 position:SV_Position,float2 texcoord:TEXCOORD):SV_Targ
 	float2 yy = float2(0.0, OrgSize.w);
 	xx=float2(OrgSize.z/auto_rez/speedup,0.0);
 	float th=(phase<2.5)?0.025:0.0075;;
-	float ca=texCD(PAAL_S02,tcoorb-xx-xx).a;
-	float c0=texCD(PAAL_S02,tcoorb-xx   ).a;
-	float c1=texCD(PAAL_S02,tcoorb      ).a;
-	float c2=texCD(PAAL_S02,tcoorb+xx   ).a;
-	float cb=texCD(PAAL_S02,tcoorb+xx+xx).a;
+	float ca=texCD(PAAL_S03,tcoorb-xx-xx).a;
+	float c0=texCD(PAAL_S03,tcoorb-xx   ).a;
+	float c1=texCD(PAAL_S03,tcoorb      ).a;
+	float c2=texCD(PAAL_S03,tcoorb+xx   ).a;
+	float cb=texCD(PAAL_S03,tcoorb+xx+xx).a;
 	float line0=    swoothstep(th,0.0,min(abs(c1-c0),abs(c2-c1)));
 	float line1=max(swoothstep(th,0.0,min(abs(ca-c0),abs(c2-cb))), line0 );
 	float line2=max(swoothstep(th,0.0,min(abs(ca-c2),abs(c0-cb))), line1 );
 
     float diffboost = 0.0;
 
+    float lb1 = 0.0;
+    float lb2 = 0.0;
+
     if (ntsc_fonts > 0.255)
     {
-        float m1 = max(max(c0,c1),c2);
-        float m2 = min(min(c0,c1),c2);
-        float cont = m1+m2;
+        for (float i = 0.0; i < 15.0; i = i + 2.0) {
+            float sum1 = frac(2.0*texCD(PAAL_S02,tcoorb - i*yy).a) + frac(2.0*texCD(PAAL_S02,tcoorb - i*yy - xx).a) + frac(2.0*texCD(PAAL_S02,tcoorb - i*yy + xx).a); if (sum1 < 0.75) lb1 = lb1 + 2.0; else break; }
+        for (float i = 1.0; i < 14.0; i = i + 2.0) {
+            float sum2 = frac(2.0*texCD(PAAL_S02,tcoorb + i*yy).a) + frac(2.0*texCD(PAAL_S02,tcoorb + i*yy - xx).a) + frac(2.0*texCD(PAAL_S02,tcoorb + i*yy + xx).a); if (sum2 < 0.75) lb2 = lb2 + 2.0; else break; }
 
-        float b1  = texCD(PAAL_S02, tcoorb - yy).a;
-        float d1  = texCD(PAAL_S02, tcoorb + yy).a;
-        float d2  = texCD(PAAL_S02, tcoorb + xx + yy).a;
-
-        float maxdif = float(0.5 * (abs(c0-c1) + abs(c1-c2)) > (cont - ntsc_fonts)) * float(abs(c2-c0) < 0.05);
-        float linecb = swoothstep(0.1, 0.0, max(abs(c1-b1), abs(c1-d1)));
-        linecb = linecb * float(abs(c1-b1) < 0.05 || abs(c2-d2) < 0.05);
-
-        b1 = texCD(PAAL_S03, tcoord         ).x;
-
-        for (float i = 3.0; i <= 12.0; i = i + 3.0)
+        if ((lb1+lb2) < 14.0)
         {
-            d1 = texCD(PAAL_S03, tcoord - i*yy).x;
-            d2 = texCD(PAAL_S03, tcoord + i*yy).x;
-            maxdif = max(maxdif, maxdif * float((abs(d1-b1) > 0.25 || abs(d2-b1) > 0.25)));
-        }
+            float m1 = max(max(c0,c1),c2);
+            float m2 = min(min(c0,c1),c2);
+            float cont = m1+m2;
 
-        float xdif1 = 0.0;
-        float xdif2 = 0.0;
-        float th   = 0.215;
+            float b1  = texCD(PAAL_S03,tcoorb - yy).a;
+            float d1  = texCD(PAAL_S03,tcoorb + yy).a;
+            float d2  = texCD(PAAL_S03,tcoorb + xx + yy).a;
 
-        for (float i = 0.5; i < 10.5; i++)
-        {
-            float j = i + 1.0;
-            ca  = texCD(PAAL_S03, tcoord -  i*xx).x;
-            c0  = texCD(PAAL_S03, tcoord -  j*xx).x;
-            c2 = texCD(PAAL_S03, tcoord +  i*xx).x;
-            cb = texCD(PAAL_S03, tcoord +  j*xx).x;
-            xdif1 = max(abs(ca - c0) - th, xdif1);
-            xdif2 = max(abs(cb - c2) - th, xdif2);
-            ca = texCD(PAAL_S03, tcoord -  i*xx - yy).x;
-            c0 = texCD(PAAL_S03, tcoord -  j*xx - yy).x;
-            c2 = texCD(PAAL_S03, tcoord +  i*xx - yy).x;
-            cb = texCD(PAAL_S03, tcoord +  j*xx - yy).x;  
-            xdif1 = max(abs(ca-c0)-th, xdif1);
-            xdif2 = max(abs(cb-c2)-th, xdif2);   
-      
-            ca = texCD(PAAL_S03, tcoord -  i*xx + yy).x;
-            c0 = texCD(PAAL_S03, tcoord -  j*xx + yy).x;
-            c2 = texCD(PAAL_S03, tcoord +  i*xx + yy).x;
-            cb = texCD(PAAL_S03, tcoord +  j*xx + yy).x;  
+            float maxdif = float(0.5 * (abs(c0-c1) + abs(c1-c2)) > (1.0 - ntsc_fonts)) * float(abs(c2-c0) < 0.05);
+            float linecb = swoothstep(0.085, 0.05, max(abs(c1-b1), abs(c1-d1)));
+            linecb = linecb * float(abs(c1-b1) < 0.05 || abs(c2-d2) < 0.05);
+
+            float xdif1 = 0.0;
+            float xdif2 = 0.0;
+            float th   = 0.215;
+
+            for (float i = -0.5; i < 10.5; i++)
+            {
+                float j = i + 1.0;
+            ca = texCD(PAAL_S03,tcoord -  i*xx).x;
+            c0 = texCD(PAAL_S03,tcoord -  j*xx).x;
+            c2 = texCD(PAAL_S03,tcoord +  i*xx).x;
+            cb = texCD(PAAL_S03,tcoord +  j*xx).x;
             xdif1 = max(abs(ca-c0)-th, xdif1);
             xdif2 = max(abs(cb-c2)-th, xdif2);
+            }
+            float linex   = swoothstep(0.075, 0.125, max(xdif1, xdif2));
+            diffboost     = min(linex * linecb * maxdif, 0.75);
         }
-
-        float linex   = swoothstep(0.0, 0.125, min(xdif1, xdif2));
-        diffboost     = min(linex * linecb * maxdif, 0.75);
     }
 
     float3 ref = texCD(PAAL_S03, tcoord).xyz;
@@ -764,7 +806,9 @@ float4 Signal_3_PS(float4 position:SV_Position,float2 texcoord:TEXCOORD):SV_Targ
 
 	ref.yz = lerp(ref1, ref2, rdf1);
 	}
-	float lum1=min(texCD(PAAL_S02,vTex-dx).a, texCD(PAAL_S02,vTex+dx).a);
+	float t1=texCD(PAAL_S03,vTex-dx).a;
+	float t2=texCD(PAAL_S03,vTex+dx).a;
+	float lum1=lerp(min(t1,t2),max(t1,t2),smoothstep(0.0,1.0,0.5*(t1+t2)));
 	float lum2=ref.x ;
 	float3 ll3=abs(ll1-ll2);
 	float di=max(max(max(ll3.x,ll3.y),max(ll3.z,abs(ll1.x*ll1.x-ll2.x*ll2.x))),diffboost);
@@ -779,7 +823,8 @@ float4 Signal_3_PS(float4 position:SV_Position,float2 texcoord:TEXCOORD):SV_Targ
 	if(ntzc_shrp>0.25 || ntsc_fonts > 0.255)
 	{
 	float mixer=zweight;
-	if(ntsc_shrp < -0.25)mixer=sweight; mixer*=max(0.1*ntzc_shrp, diffboost*1.25);
+	if(ntsc_shrp < -0.25)mixer=sweight;
+	mixer=max(0.1*ntzc_shrp*mixer, diffboost);
 	float lumix=lerp(lum2,lum1,mixer);
 	float lm1=lerp(lum2*lum2 ,lum1*lum1 ,mixer);lm1=sqrt(lm1);
 	float lm2=lerp(sqrt(lum2),sqrt(lum1),mixer);lm2=lm2* lm2 ;
