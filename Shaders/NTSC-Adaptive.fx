@@ -684,13 +684,13 @@ float4 Signal_2_PS(float4 position:SV_Position,float2 texcoord:TEXCOORD):SV_Targ
 	signal.x=clamp( signal.x,0.0,1.0);
 	if(ntsc_ring>0.05)
 	{
-	float2 dx=float2(OrgSize.z/min(res,1.0)/speedup,0.0);
-	float a=get_luma(texCD(PAAL_S01,tex_c*float2(speedup,1.0)-2.0*dx).rgb);
-	float b=get_luma(texCD(PAAL_S01,tex_c*float2(speedup,1.0)-    dx).rgb);
-	float c=get_luma(texCD(PAAL_S01,tex_c*float2(speedup,1.0)+2.0*dx).rgb);
-	float d=get_luma(texCD(PAAL_S01,tex_c*float2(speedup,1.0)+    dx).rgb);
-	float e=get_luma(texCD(PAAL_S01,tex_c*float2(speedup,1.0)       ).rgb);
-	signal.x=lerp(signal.x,clamp(signal.x,pow(min(min(min(a,b),min(c,d)),e),ntsc_gamma),pow(max(max(max(a,b),max(c,d)),e),ntsc_gamma)),ntsc_ring);
+	float2 dx=float2(one_x.x,0.0);
+	float a=1.0; float b=0.0;
+	for (float i = -12.0; i <= 12.0; i++)
+	{
+		float tmp = texCD(PAAL_S02,tex_c + i*dx).x; a = min(a, tmp); b = max(b, tmp);
+	}
+	signal.x=lerp(signal.x,clamp(signal.x,a,b),ntsc_ring);
 	}
 	float x=get_luma(texCD(PAAL_S01, TexD*float2(speedup, 1.0)).rgb);
 	x=pow(x,ntsc_gamma);
