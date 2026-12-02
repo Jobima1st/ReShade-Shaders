@@ -780,7 +780,7 @@ float4 Signal_3_PS(float4 position:SV_Position,float2 texcoord:TEXCOORD):SV_Targ
             xdif1 = max(abs(ca-c0)-th, xdif1);
             xdif2 = max(abs(cb-c2)-th, xdif2);
             }
-            float linex   = swoothstep(0.075, 0.125, max(xdif1, xdif2));
+            float linex   = swoothstep(0.075, 0.125, min(xdif1, xdif2));
             diffboost     = min(linex * linecb * maxdif, 0.75);
         }
     }
